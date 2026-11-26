@@ -59,12 +59,20 @@
   when:
     - user_spec.state|default('present') == 'present'
 
+# Read the current accounts so the key task can skip users that don't exist.
+# That only happens in check mode, where the accounts task above doesn't
+# actually create them and authorized_key would fail looking up their home.
+- name: Read existing user accounts
+  ansible.builtin.getent:
+    database: passwd
+
 - name: Configure user authorised keys
-  authorized_key:
+  ansible.posix.authorized_key:
     user: "{{ user_spec.0.name }}"
     key: "{{ user_spec.1 }}"
   when:
-    - user_spec.state|default('present') == 'present'
+    - user_spec.0.state|default('present') == 'present'
+    - user_spec.0.name in ansible_facts.getent_passwd
   loop: "{{ user_list | subelements('ssh_keys', skip_missing=True) }}"
   loop_control:
     loop_var: user_spec
