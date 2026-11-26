@@ -7,8 +7,13 @@
     loop_var: user_spec
   loop: "{{ user_list|default([]) }}"
 
+# A password is only set for entries that define 'password' (plaintext,
+# normally vault-encrypted); it is hashed here with SHA-512, which needs
+# passlib on the controller. The salt must be stable so the hash doesn't
+# change (and report 'changed') on every run. It defaults to one derived from
+# the host and user name, or can be set per user with 'password_salt'.
 - name: Configure user accounts
-  user:
+  ansible.builtin.user:
     name: "{{ user_spec.name }}"
     create_home: yes
     append: true
@@ -16,6 +21,14 @@
     groups: "{{ user_spec.groups|default([]) }}"
     shell: "{{ user_spec.shell|default('/bin/bash') }}"
     state: "{{ user_spec.state|default('present') }}"
+    password: >-
+      {{ user_spec.password | password_hash('sha512', user_password_salt)
+         if user_spec.password is defined else omit }}
+    update_password: always
+  vars:
+    user_default_salt: "{{ (inventory_hostname ~ ':' ~ user_spec.name) | hash('sha256') }}"
+    user_password_salt: "{{ user_spec.password_salt | default(user_default_salt[:16]) }}"
+  no_log: "{{ user_spec.password is defined }}"
   loop_control:
     loop_var: user_spec
   loop: "{{ user_list|default([]) }}"
